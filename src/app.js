@@ -16,39 +16,49 @@ if (missingEnvVars.length > 0) {
   console.error('Missing required environment variables:', missingEnvVars.join(', '));
 }
 
-app.use(helmet());
+app.use(helmet({
+  crossOriginResourcePolicy: false,
+}));
 
 const allowedOrigins = [
   'http://localhost:5173',
   'https://assessment-auth-frontend.vercel.app',
-  process.env.FRONTEND_URL
-].filter(Boolean);
+];
 
-const corsOptions = {
+if (process.env.FRONTEND_URL) {
+  allowedOrigins.push(process.env.FRONTEND_URL);
+}
+
+console.log('Allowed origins:', allowedOrigins);
+
+app.use(cors({
   origin: function (origin, callback) {
-    if (!origin) return callback(null, true);
+    if (!origin) {
+      console.log('Request with no origin allowed');
+      return callback(null, true);
+    }
     
-    if (allowedOrigins.includes(origin)) {
+    if (allowedOrigins.indexOf(origin) !== -1) {
+      console.log('Origin allowed:', origin);
       callback(null, true);
     } else {
-      console.log('CORS blocked origin:', origin);
+      console.log('Origin blocked:', origin);
       callback(new Error('Not allowed by CORS'));
     }
   },
-  credentials: true, 
+  credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'Cookie'],
   exposedHeaders: ['Set-Cookie'],
   optionsSuccessStatus: 200,
-};
+  preflightContinue: false,
+}));
 
-app.use(cors(corsOptions));
 app.use(express.json({ limit: '10kb' }));
 app.use(cookieParser());
 
 const authRouter = require('./routes/authRouter');
 const profileRouter = require('./routes/profile');
-
 app.use('/', authRouter);
 app.use('/', profileRouter);
 
@@ -58,9 +68,9 @@ app.get('/', (req, res) => {
     message: 'AssessmentAuth API',
     version: '1.0.0',
     status: 'Running',
+    timestamp: new Date().toISOString(),
   });
 });
-
 
 app.get('/health', (req, res) => {
   res.status(200).json({
@@ -71,7 +81,6 @@ app.get('/health', (req, res) => {
   });
 });
 
-
 app.use((req, res, next) => {
   res.status(404).json({
     success: false,
@@ -81,6 +90,13 @@ app.use((req, res, next) => {
 
 app.use((err, req, res, next) => {
   console.error('Global error:', err);
+    if (err.message === 'Not allowed by CORS') {
+    return res.status(403).json({
+      success: false,
+      error: 'CORS policy violation',
+    });
+  }
+  
   res.status(err.status || 500).json({
     success: false,
     error: err.message || 'Internal server error',
@@ -88,7 +104,6 @@ app.use((err, req, res, next) => {
 });
 
 module.exports = app;
-
 
 if (process.env.VERCEL !== '1') {
   connectDb()
@@ -98,6 +113,7 @@ if (process.env.VERCEL !== '1') {
         console.log('Server is running successfully!');
         console.log(`Port: ${PORT}`);
         console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
+        console.log('Allowed Origins:', allowedOrigins);
         console.log('Database: Connected');
       });
     })
@@ -106,6 +122,8 @@ if (process.env.VERCEL !== '1') {
       process.exit(1);
     });
 } else {
+  console.log('Running in Vercel environment');
+  console.log('Allowed Origins:', allowedOrigins);
   connectDb().catch((err) => {
     console.error('Failed to connect to database:', err.message);
   });

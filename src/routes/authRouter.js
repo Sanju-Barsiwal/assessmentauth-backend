@@ -2,21 +2,33 @@ const express = require('express');
 const { validateSignUp } = require('../utilis/validation');
 const bcrypt = require('bcrypt');
 const User = require('../models/UserModel');
-const validator = require('validator'); // ADD THIS LINE
+const validator = require('validator');
 
 const authRouter = express.Router();
+const getCookieOptions = () => {
+  const isProduction = process.env.NODE_ENV === 'production';
+  
+  return {
+    httpOnly: true,
+    secure: isProduction, 
+    sameSite: isProduction ? 'none' : 'lax',
+    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+  };
+};
 
 authRouter.post('/signup', async (req, res) => {
   try {
     validateSignUp(req);
     const { firstName, lastName, emailId, password } = req.body;
-    const existingUser = await User.findOne({ emailId });
+    
+    const existingUser = await User.findOne({ emailId: emailId.toLowerCase().trim() });
     if (existingUser) {
       return res.status(400).json({
         success: false,
         error: 'Email already registered. Please use a different email or login.',
       });
     }
+    
     const passwordHash = await bcrypt.hash(password, 10);
 
     const user = new User({
@@ -28,12 +40,7 @@ authRouter.post('/signup', async (req, res) => {
 
     const savedUser = await user.save();
     const token = await savedUser.getJWT();
-    res.cookie('token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    res.cookie('token', token, getCookieOptions());
 
     res.status(201).json({
       success: true,
@@ -41,6 +48,8 @@ authRouter.post('/signup', async (req, res) => {
       data: savedUser,
     });
   } catch (err) {
+    console.error('Signup error:', err);
+    
     if (err.code === 11000) {
       return res.status(400).json({
         success: false,
@@ -63,6 +72,7 @@ authRouter.post('/signup', async (req, res) => {
 authRouter.post('/login', async (req, res) => {
   try {
     const { emailId, password } = req.body;
+    
     if (!emailId || !password) {
       return res.status(400).json({
         success: false,
@@ -76,6 +86,7 @@ authRouter.post('/login', async (req, res) => {
         error: 'Please provide a valid email address',
       });
     }
+    
     const user = await User.findOne({ emailId: emailId.toLowerCase().trim() });
     
     if (!user) {
@@ -84,6 +95,7 @@ authRouter.post('/login', async (req, res) => {
         error: 'Invalid email or password',
       });
     }
+    
     const isPasswordValid = await user.validatePassword(password);
     if (!isPasswordValid) {
       return res.status(401).json({
@@ -91,13 +103,9 @@ authRouter.post('/login', async (req, res) => {
         error: 'Invalid email or password',
       });
     }
+    
     const token = await user.getJWT();
-    res.cookie('token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    res.cookie('token', token, getCookieOptions());
 
     res.status(200).json({
       success: true,
@@ -115,10 +123,10 @@ authRouter.post('/login', async (req, res) => {
 
 authRouter.post('/logout', async (req, res) => {
   try {
-    res.cookie('token', null, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+    // Clear cookie
+    res.cookie('token', '', {
+      ...getCookieOptions(),
+      maxAge: 0,
       expires: new Date(0),
     });
 
@@ -127,6 +135,7 @@ authRouter.post('/logout', async (req, res) => {
       message: 'Logged out successfully!',
     });
   } catch (err) {
+    console.error('Logout error:', err);
     res.status(500).json({
       success: false,
       error: 'Logout failed. Please try again.',

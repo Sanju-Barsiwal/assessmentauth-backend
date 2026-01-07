@@ -2,11 +2,20 @@ const mongoose = require('mongoose');
 
 const connectDb = async () => {
   try {
-    await mongoose.connect(process.env.DB_CONNECTION_SECRET);
-    console.log('Database connection established successfully!');
-  } catch (error) {
-    console.error('Database connection failed:', error.message);
-    process.exit(1);
+    if (!process.env.DB_CONNECTION_SECRET) {
+      throw new Error('DB_CONNECTION_SECRET is not defined');
+    }
+
+    await mongoose.connect(process.env.DB_CONNECTION_SECRET, {
+      serverSelectionTimeoutMS: 30000,
+      socketTimeoutMS: 45000,
+      connectTimeoutMS: 30000,
+    });
+    
+    console.log('Database connected successfully');
+  } catch (err) {
+    console.error('Database connection error:', err.message);
+    throw err;
   }
 };
 
