@@ -1,11 +1,11 @@
 const mongoose = require('mongoose');
 
-let isConnected = false;
+let cachedConnection = null;
 
 const connectDb = async () => {
-  if (isConnected) {
-    console.log('Using existing database connection');
-    return;
+  if (cachedConnection && mongoose.connection.readyState === 1) {
+    console.log('Using cached database connection');
+    return cachedConnection;
   }
 
   try {
@@ -13,18 +13,22 @@ const connectDb = async () => {
       throw new Error('DB_CONNECTION_SECRET is not defined');
     }
 
-    const db = await mongoose.connect(process.env.DB_CONNECTION_SECRET, {
+    console.log('Creating new database connection...');
+    
+    const connection = await mongoose.connect(process.env.DB_CONNECTION_SECRET, {
       serverSelectionTimeoutMS: 30000,
       socketTimeoutMS: 45000,
       connectTimeoutMS: 30000,
-      bufferCommands: false,
+      maxPoolSize: 10,
+      minPoolSize: 2,
     });
     
-    isConnected = db.connections[0].readyState === 1;
+    cachedConnection = connection;
     console.log('Database connected successfully');
+    return connection;
   } catch (err) {
-    console.error('Database connection error:', err.message);
-    isConnected = false;
+    console.error('Database connection error:', err);
+    cachedConnection = null;
     throw err;
   }
 };

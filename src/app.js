@@ -57,6 +57,19 @@ app.use(cors({
 app.use(express.json({ limit: '10kb' }));
 app.use(cookieParser());
 
+app.use(async (req, res, next) => {
+  try {
+    await connectDb();
+    next();
+  } catch (err) {
+    console.error('Database connection failed:', err);
+    res.status(503).json({
+      success: false,
+      error: 'Service temporarily unavailable',
+    });
+  }
+});
+
 const authRouter = require('./routes/authRouter');
 const profileRouter = require('./routes/profile');
 app.use('/', authRouter);
@@ -87,10 +100,10 @@ app.use((req, res, next) => {
     error: `Route ${req.originalUrl} not found`,
   });
 });
-
 app.use((err, req, res, next) => {
   console.error('Global error:', err);
-    if (err.message === 'Not allowed by CORS') {
+  
+  if (err.message === 'Not allowed by CORS') {
     return res.status(403).json({
       success: false,
       error: 'CORS policy violation',
@@ -102,7 +115,6 @@ app.use((err, req, res, next) => {
     error: err.message || 'Internal server error',
   });
 });
-
 module.exports = app;
 
 if (process.env.VERCEL !== '1') {
@@ -121,10 +133,4 @@ if (process.env.VERCEL !== '1') {
       console.error('Failed to start server:', err.message);
       process.exit(1);
     });
-} else {
-  console.log('Running in Vercel environment');
-  console.log('Allowed Origins:', allowedOrigins);
-  connectDb().catch((err) => {
-    console.error('Failed to connect to database:', err.message);
-  });
 }
