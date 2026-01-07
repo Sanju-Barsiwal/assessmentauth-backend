@@ -18,19 +18,26 @@ const getCookieOptions = () => {
 
 authRouter.post('/signup', async (req, res) => {
   try {
+    console.log('Signup attempt:', { emailId: req.body.emailId });
+    
     validateSignUp(req);
     const { firstName, lastName, emailId, password } = req.body;
     
+    console.log('Checking for existing user...');
     const existingUser = await User.findOne({ emailId: emailId.toLowerCase().trim() });
+    
     if (existingUser) {
+      console.log('User already exists');
       return res.status(400).json({
         success: false,
         error: 'Email already registered. Please use a different email or login.',
       });
     }
     
+    console.log('Hashing password...');
     const passwordHash = await bcrypt.hash(password, 10);
 
+    console.log('Creating user...');
     const user = new User({
       firstName: firstName.trim(),
       lastName: lastName?.trim() || '',
@@ -38,10 +45,16 @@ authRouter.post('/signup', async (req, res) => {
       password: passwordHash,
     });
 
+    console.log('Saving user...');
     const savedUser = await user.save();
+    
+    console.log('Generating JWT...');
     const token = await savedUser.getJWT();
+    
+    console.log('Setting cookie...');
     res.cookie('token', token, getCookieOptions());
 
+    console.log('Signup successful');
     res.status(201).json({
       success: true,
       message: 'Account created successfully!',
@@ -49,6 +62,7 @@ authRouter.post('/signup', async (req, res) => {
     });
   } catch (err) {
     console.error('Signup error:', err);
+    console.error('Error stack:', err.stack);
     
     if (err.code === 11000) {
       return res.status(400).json({
