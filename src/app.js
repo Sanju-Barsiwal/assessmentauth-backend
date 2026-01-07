@@ -94,7 +94,6 @@ connectDb()
     app.listen(PORT, () => {
       console.log('Server is running successfully!');
       console.log(`Port: ${PORT}`);
-      console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
       console.log('Database: Connected');
     });
   })
