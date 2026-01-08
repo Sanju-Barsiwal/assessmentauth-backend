@@ -22,7 +22,6 @@ app.use(helmet({
 
 const allowedOrigins = [
   'http://localhost:5173',
-  'https://assessment-auth-frontend.vercel.app',
 ];
 
 if (process.env.FRONTEND_URL) {
